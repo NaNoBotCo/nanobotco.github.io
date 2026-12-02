@@ -6,6 +6,6 @@ The self-contained HTML prices goods, manages seller and buyer settings, makes q
 
 The initial shell was committed in `e0dead3`; the latest path change `2bed469` clarifies the language switch. The README records ChatGPT delivery of the separate 157-SKU private catalog. Reviewed path history did not identify which agent implemented the public shell or language change.
 
-The service worker passed Node syntax checking. There is no checked-in app test suite or dedicated deployment workflow. For changes, smoke-test the Pages subpath, service worker upgrade and offline load, then EN/Thai UI, imports, pricing, PDF and backup round-trip with fictional records. Prioritize maintenance of the demo label and keep the README and UI aligned on synthetic-only use.
+The service worker passed Node syntax checking. A clean Chromium session on localhost installed the shell and reloaded it offline. There is no checked-in app test suite or dedicated deployment workflow. For changes, smoke-test the Pages subpath, service worker upgrade and offline load, then EN/Thai UI, imports, pricing, PDF and backup round-trip with fictional records. Prioritize maintenance of the demo label and keep the README and UI aligned on synthetic-only use.
 
 No runtime credentials, package install, or MacBook are required. If the operator needs to rescue old local records, export them once from the original browser and profile to private storage, then validate compatibility before any protected import. Do not put the export in Git.
