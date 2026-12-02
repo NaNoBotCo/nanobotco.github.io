@@ -8,7 +8,7 @@ const country=clean(r.iso2||r.country||d.country).toUpperCase(),region=clean(r.s
 let osm=clean(r.osm_id).match(/^(node|way|relation)\/(\d+)$/);if(!osm){const m=clean(r.osm_id).match(/^([nwr])(\d+)$/);if(m)osm=[m[0],{n:"node",w:"way",r:"relation"}[m[1]],m[2]]}
 const sources=(Array.isArray(r.src)?r.src:[]).map(url).filter(Boolean);
 const detail=[...arr(r.specialty),...arr(r.styles),...arr(r.regions),...arr(r.tags),...arr(r.kind),...arr(r.matcher),...arr(r.seating),...arr(r.delivery),...arr(r.crest),...arr(r.kitchen),...arr(r.short),...arr(r.blurb)].filter(Boolean).slice(0,12).join(" · ");
-return {name,country,region,city,location:[city,region,country].filter(Boolean).join(", ")||"Unknown",kind:clean(r.kind)||d.kind,website:url(r.website)||url(r.url)||(d.id==="cyber"?sources[0]||"":""),detail,tier:d.id==="cyber"?"Historical research":d.id==="basque"||r.curated===true?"Curated":r.tier==="harvested"||osm?"Harvested":"Unspecified",ownership:typeof r.chain==="boolean"?(r.chain?"Chain-tagged":"Not chain-tagged"):clean(r.ownership)||"Unknown",status:clean(r.status)||"Unknown",source:osm?"https://www.openstreetmap.org/"+osm[1]+"/"+osm[2]:sources[0]||d.source,date,license:d.license};
+return {name,country,region,city,location:[city,region,country].filter(Boolean).join(", ")||"Unknown",kind:clean(r.kind)||d.kind,website:url(r.website)||url(r.url),detail,tier:d.id==="cyber"?"Historical research":d.id==="basque"||r.curated===true?"Curated":r.tier==="harvested"||osm?"Harvested":"Unspecified",ownership:typeof r.chain==="boolean"?(r.chain?"Chain-tagged":"Not chain-tagged"):clean(r.ownership)||"Unknown",status:clean(r.status)||"Unknown",source:osm?"https://www.openstreetmap.org/"+osm[1]+"/"+osm[2]:sources[0]||d.source,date,license:d.license};
 },match=function match(rows,q,geo,tier,site,owner){
 const fold=s=>String(s||"").normalize("NFKC").toLowerCase().trim();
 const terms=fold(q).split(/\s+/).filter(Boolean);
@@ -17,7 +17,7 @@ return rows.filter(r=>terms.every(t=>fold([r.name,r.location,r.kind,r.detail,r.o
 const $=id=>document.getElementById(id),E=esc,L=link,F=n=>n.toLocaleString('en-US'),cache=new Map;
 let market='cyber',epoch=0,ctrl,limit=12,hits=[];
 function unpack(a,d){let raw=Array.isArray(a)?a:a[d.key];if(!Array.isArray(raw))throw Error('Unexpected source format');if(raw.length>100000)throw Error('Source exceeds mobile row limit');let date=a.built||d.date;return{rows:raw.map(r=>norm(r,d,date)).filter(r=>r.name),date,harvest:a.harvest?.fetched_at||''}}
-cache.set('cyber',unpack(xrRows,defs[0]));cache.set('basque',unpack(basque,defs[1]));
+cache.set('cyber',unpack(xrRows.map(r=>({...r,website:xrWebsite(r),src:r.src})),defs[0]));cache.set('basque',unpack(basque,defs[1]));
 $('mt-markets').innerHTML=defs.map(d=>'<button data-market="'+d.id+'" aria-pressed="false"><strong>'+E(d.name)+'</strong><small>'+F(d.count)+' '+(cache.has(d.id)?'ready':'source records')+'</small></button>').join('');
 function groups(rows,k){let m=new Map;rows.forEach(r=>{let x=k(r);m.set(x,(m.get(x)||0)+1)});return [...m].sort((a,b)=>b[1]-a[1])}
 const geo=r=>r.country+'|'+r.region,label=x=>x.split('|').filter(Boolean).join(' · ')||'Unknown';
