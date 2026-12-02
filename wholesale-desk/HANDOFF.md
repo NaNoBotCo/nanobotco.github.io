@@ -1,6 +1,6 @@
 # Public Wholesale Desk PWA handoff
 
-Audit baseline December 2, 2026, main `4592340`. [GitHub Pages](https://nanobotco.github.io/wholesale-desk/) returned HTTP 200. The repository Pages source is main at the root. The monorepo had no open PRs or issues at audit time.
+Audit baseline December 2, 2026, main `4592340`. [GitHub Pages](https://nanobotco.github.io/wholesale-desk/) returned HTTP 200 and matched the tracked shell byte for byte. The repository Pages source is main at the root. The monorepo had no open PRs or issues at audit time.
 
 The self-contained HTML prices goods, manages seller and buyer settings, makes quotes, proformas and invoices, prints to PDF, and imports/exports JSON. The manifest and narrowly scoped service worker support installation and offline shell use. Workspace data stays in plaintext localStorage on the shared Pages origin. There is no server, access control, sync, or automatic backup. Use synthetic demo data only and route real operations to the protected edition.
 

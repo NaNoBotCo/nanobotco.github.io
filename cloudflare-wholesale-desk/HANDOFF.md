@@ -8,7 +8,7 @@ The Worker authenticates Cloudflare Access JWTs and exact operator emails. It se
 
 `wrangler.toml` defines `wholesale-desk-ops`. `wrangler.jay.toml` defines `wholesale-desk-jay`. Each has a separate D1 binding. Both disable preview URLs and enable workers.dev. The [latest audited Actions run](https://github.com/NaNoBotCo/nanobotco.github.io/actions/runs/45158819857) successfully executed both deploy steps at `8012a23`, which includes the latest protected source change. The audit had no authenticated Cloudflare session, so it could not verify live Access policies, operator sign-in, migration state, D1 writes or backups.
 
-GitHub Pages also serves the public shell directly from the monorepo at `/cloudflare-wholesale-desk/public/`. That path bypasses Worker routing for static source and has no D1 workspace. Keep assets public-safe and give operators only the confirmed Access-protected Worker URL.
+GitHub Pages also serves the public shell directly from the monorepo at `/cloudflare-wholesale-desk/public/`. That path bypasses Worker routing for static source and has no D1 workspace. The public copy matched the tracked shell byte for byte. Keep assets public-safe and give operators only the confirmed Access-protected Worker URL.
 
 ## Prior work
 

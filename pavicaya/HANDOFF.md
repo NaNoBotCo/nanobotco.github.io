@@ -1,6 +1,6 @@
 # Pavicaya handoff
 
-Audit baseline December 2, 2026, main `4592340`. [Pavicaya](https://nanobotco.github.io/pavicaya/) and the [quote desk](https://nanobotco.github.io/pavicaya/quote-desk.html) returned HTTP 200. The monorepo publishes main at its root via GitHub Pages and had no open PRs or issues at audit time.
+Audit baseline December 2, 2026, main `4592340`. [Pavicaya](https://nanobotco.github.io/pavicaya/) and the [quote desk](https://nanobotco.github.io/pavicaya/quote-desk.html) returned HTTP 200. Both pages and the market engine matched the tracked files byte for byte. Five fetched public collections returned parseable records: donuts, health, wine, barbecue and wings. Basque and cyber use embedded or descriptive data. The monorepo publishes main at its root via GitHub Pages and had no open PRs or issues at audit time.
 
 `index.html` presents market research, evidence lenses, shortlisted companies, value scenarios, and an on-device private broker-list audit. `market-engine.js` normalizes public collections and reports website clusters, gaps, and review queues. Company website hints and source/evidence URLs are treated differently. The quote desk composes a separate bilingual Hongdam quote. The public shortlist uses browser storage. There is no authenticated backend or managed private installation in this directory.
 
