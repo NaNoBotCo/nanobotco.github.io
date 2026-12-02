@@ -1,6 +1,6 @@
 # One-time setup: automatic Wholesale Desk deployments
 
-The GitHub workflow at `.github/workflows/wholesale-desk.yml` runs Node 22 security/revision tests on every protected-source push and deploys ONLY when a Cloudflare token is configured. Changes elsewhere in this repository do not trigger the Wholesale Desk workflow.
+The GitHub workflow at `.github/workflows/wholesale-desk.yml` runs Node 22 security and revision tests on protected-edition pull requests and runtime changes pushed to main. Deployment from main requires a Cloudflare token. Markdown-only pushes in this folder skip the Worker deploy workflow. The workflow deploys both the operations and Jay desks; verify both configurations before merging runtime or workflow changes.
 
 ## 1. Create a scoped Cloudflare API token
 

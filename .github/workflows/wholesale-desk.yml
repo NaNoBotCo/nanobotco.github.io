@@ -4,6 +4,12 @@ on:
     branches: [main]
     paths:
       - 'cloudflare-wholesale-desk/**'
+      - '!cloudflare-wholesale-desk/**/*.md'
+      - '.github/workflows/wholesale-desk.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'cloudflare-wholesale-desk/**'
       - '.github/workflows/wholesale-desk.yml'
   workflow_dispatch:
 
@@ -11,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: wholesale-desk-main
+  group: wholesale-desk-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -42,7 +48,7 @@ jobs:
   deploy:
     name: Cloudflare Worker deploy
     needs: validate
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: wholesale-desk
     env:

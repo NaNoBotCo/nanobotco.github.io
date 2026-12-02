@@ -6,8 +6,8 @@ This is a standalone HTML/PWA invoicing and pricing application. **The public co
 
 ## Open and use
 
-1. Open the hosted URL in a browser.
-2. Import the **PRIVATE_supplier_catalog_import.json** supplied privately in ChatGPT, or export and import a full JSON backup from the older local v0.2 HTML app.
+1. Open the hosted URL in a browser using a demo profile.
+2. Use fictional catalog and buyer data. The private starter catalog and any legacy operational backup belong in the [protected edition](../cloudflare-wholesale-desk/HANDOFF.md) after operational acceptance.
 3. Enter seller settings and buyer details; adjust markup, MOQ, rounding, testing and landed-cost assumptions in Pricing Lab.
 4. Create quotes, proformas, and commercial invoices; print or save as PDF.
 5. Export a JSON backup routinely. Install the PWA from your browser's menu if available.
