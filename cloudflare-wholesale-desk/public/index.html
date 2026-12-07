@@ -284,30 +284,54 @@ function makePriceRevision(current,source,meta){
  return {next,duplicate:false,id:revision.id};
 }
 
-function catalogArchiveRows(){return Array.isArray(data.catalogRevisions)?data.catalogRevisions:[]}
-function showCatalogArchive(){
- const rows=catalogArchiveRows().slice().reverse().map(r=>`<tr><td>${h(r.supplier)}</td><td>${h(r.label)}</td><td>${h(r.createdAt||'')}</td><td>${r.rows.length}</td><td><button class="btn small" data-act="revision-view" data-id="${h(r.id)}">Review</button> <button class="btn small" data-act="revision-export" data-id="${h(r.id)}">JSON</button></td></tr>`).join('');
- modalClose();modalOpen('Supplier revision archive',`<p>Private dated source snapshots, independent of live catalog prices and documents.</p><div class="table-scroll"><table><thead><tr><th>Supplier</th><th>Revision</th><th>Archived</th><th>Rows</th><th>Actions</th></tr></thead><tbody>${rows||'<tr><td colspan="5">No archived revisions yet.</td></tr>'}</tbody></table></div><div class="modal-foot">${btn('close-modal','Close')}</div>`);
+
+let archiveIndex=[];
+async function fetchArchiveIndex(){
+ const response=await cloudJSON('/api/supplier-revisions');
+ const legacy=(Array.isArray(data.catalogRevisions)?data.catalogRevisions:[]).map(r=>({...r,rowCount:r.rows.length,legacy:true}));
+ archiveIndex=[...response.revisions,...legacy].sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))||String(b.id).localeCompare(String(a.id)));
+ return response.truncated;
 }
-function viewCatalogRevision(id){
- const revisions=catalogArchiveRows(),i=revisions.findIndex(r=>r.id===id);if(i<0)return;const rev=revisions[i];
- const prior=revisions.slice(0,i).filter(r=>r.supplier.toLowerCase()===rev.supplier.toLowerCase()).at(-1);
- const bySku=new Map((prior?.rows||[]).map(p=>[p.sku.toLowerCase(),p]));
- const tr=rev.rows.map(p=>{const old=bySku.get(p.sku.toLowerCase());const comparable=old&&old.name===p.name&&old.spec===p.spec&&old.unit===p.unit&&old.packCount===p.packCount;return `<tr><td>${h(p.sku)}</td><td>${h(p.name)}<small>${h(p.spec)} · ${p.packCount}/pack</small></td><td>${fmt(p.costTHBPack,'THB')}<small>${fmt(p.costUSDPack,'USD')}</small></td><td>${comparable?fmt(old.costTHBPack,'THB')+' / '+fmt(old.costUSDPack,'USD'):old?'Identity differs':'—'}</td></tr>`}).join('');
- modalClose();modalOpen('Archived supplier revision',`<p><strong>${h(rev.supplier)} · ${h(rev.label)}</strong> · ${rev.rows.length} rows</p><p>${prior?'Previous archived reference: '+h(prior.label):'No earlier revision for this supplier.'} Costs per pack. Archive only.</p><div class="table-scroll" style="max-height:45vh;overflow:auto"><table><thead><tr><th>SKU</th><th>Identity</th><th>Archived costs</th><th>Earlier costs</th></tr></thead><tbody>${tr}</tbody></table></div><div class="modal-foot">${btn('revision-history','Back to archive')}</div>`);
+async function archiveDetail(id){
+ const entry=archiveIndex.find(r=>r.id===id);if(!entry)throw Error('Revision not found. Refresh the archive.');
+ return entry.legacy?entry:cloudJSON('/api/supplier-revisions/'+encodeURIComponent(id));
 }
-function exportCatalogRevision(id){
- const r=catalogArchiveRows().find(x=>x.id===id);if(!r)return;
- download('supplier-revision-'+r.id+'.json',JSON.stringify({version:1,sourceListVersion:r.label,supplier:r.supplier,products:r.rows},null,2),'application/json');notify('Private revision downloaded.');
-}
-function archivePendingCatalog(){
- const review=pendingCatalogReview;if(!review)return;
- if(!cloudReady||syncLocked||saveInFlight||dirtySnapshot){alert('Wait for D1 saved status before archiving.');return;}
+async function showCatalogArchive(){
  try{
- const result=makePriceRevision(data,review.obj,{supplier:document.getElementById('archiveSupplier')?.value||'',label:document.getElementById('archiveLabel')?.value||'',id:uid(),createdAt:new Date().toISOString()});
- if(result.duplicate){notify('This source revision is already archived.');showCatalogArchive();return;}
- data=result.next;save();pendingCatalogReview=null;showCatalogArchive();notify('Revision archived · saving to D1. Catalog and documents unchanged.');
- }catch(e){alert(e.message)}
+ const truncated=await fetchArchiveIndex();
+ const rows=archiveIndex.map(r=>`<tr><td>${h(r.supplier)}</td><td>${h(r.label)}</td><td>${h(r.createdAt||'')}</td><td>${r.rowCount}</td><td>${r.legacy?'Legacy backup':'Dedicated archive'}</td><td><button class="btn small" data-act="revision-view" data-id="${h(r.id)}">Review</button> <button class="btn small" data-act="revision-export" data-id="${h(r.id)}">JSON</button></td></tr>`).join('');
+ modalClose();modalOpen('Supplier revision archive',`<p>Private reference records, separate from the operational catalog and invoices. New revisions are stored individually and cannot be overwritten through this interface. Download archived records separately from your workspace backup.</p>${truncated?'<p class="notice">Showing the newest 1,000 dedicated records. Older records remain stored.</p>':''}<div class="table-scroll"><table><thead><tr><th>Supplier</th><th>Revision</th><th>Archived</th><th>Rows</th><th>Storage</th><th>Actions</th></tr></thead><tbody>${rows||'<tr><td colspan="6">No archived revisions yet.</td></tr>'}</tbody></table></div><div class="modal-foot">${btn('close-modal','Close')}</div>`);
+ }catch(e){alert('Archive unavailable: '+e.message)}
+}
+async function viewCatalogRevision(id){
+ try{
+ const rev=await archiveDetail(id),i=archiveIndex.findIndex(r=>r.id===id);
+ const earlier=archiveIndex.slice(i+1).find(r=>r.supplier.toLowerCase()===rev.supplier.toLowerCase());
+ const prior=earlier?await archiveDetail(earlier.id):null;
+ const bySku=new Map((prior?.rows||[]).map(p=>[p.sku.toLowerCase(),p]));
+ const seen=new Set();
+ const tr=rev.rows.map(p=>{const k=p.sku.toLowerCase();seen.add(k);const old=bySku.get(k);const comparable=old&&old.name===p.name&&old.spec===p.spec&&old.unit===p.unit&&old.packCount===p.packCount;return `<tr><td>${h(p.sku)}</td><td>${h(p.name)}<small>${h(p.spec)} · ${p.packCount}/pack</small></td><td>${fmt(p.costTHBPack,'THB')}<small>${fmt(p.costUSDPack,'USD')}</small></td><td>${comparable?fmt(old.costTHBPack,'THB')+' / '+fmt(old.costUSDPack,'USD'):old?'Identity differs':'—'}</td></tr>`}).join('');
+ const absent=(prior?.rows||[]).filter(p=>!seen.has(p.sku.toLowerCase()));
+ modalClose();modalOpen('Archived supplier revision',`<p><strong>${h(rev.supplier)} · ${h(rev.label)}</strong> · ${rev.rows.length} rows</p><p>${prior?'Previous archived reference: '+h(prior.label):'No earlier archived revision for this supplier.'} Costs per pack. Archive only.</p>${absent.length?'<details><summary>'+absent.length+' earlier SKUs not listed in this revision</summary><p>'+absent.map(p=>h(p.sku+' · '+p.name+' '+p.spec)).join('<br>')+'</p></details>':''}<div class="table-scroll" style="max-height:45vh;overflow:auto"><table><thead><tr><th>SKU</th><th>Identity</th><th>Archived costs</th><th>Earlier costs</th></tr></thead><tbody>${tr}</tbody></table></div><div class="modal-foot">${btn('revision-history','Back to archive')}</div>`);
+ }catch(e){alert('Could not read revision: '+e.message)}
+}
+async function exportCatalogRevision(id){
+ try{const r=await archiveDetail(id);download('supplier-revision-'+r.id+'.json',JSON.stringify({version:1,sourceListVersion:r.label,supplier:r.supplier,products:r.rows},null,2),'application/json');notify('Private revision downloaded.');}catch(e){alert(e.message)}
+}
+let archiveBusy=false;
+async function archivePendingCatalog(){
+ const review=pendingCatalogReview;if(!review||archiveBusy)return;
+ if(!cloudReady||syncLocked){alert('Cloud connection unavailable. Reload before archiving.');return;}
+ archiveBusy=true;
+ try{
+ const supplier=document.getElementById('archiveSupplier')?.value||'',label=document.getElementById('archiveLabel')?.value||'';
+ const result=makePriceRevision({catalogRevisions:[]},review.obj,{supplier,label,id:uid(),createdAt:new Date().toISOString()});
+ const revision=result.next.catalogRevisions[0];
+ const saved=await cloudJSON('/api/supplier-revisions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({supplier:revision.supplier,label:revision.label,rows:revision.rows})});
+ if(!saved.saved)throw Error('Archive was not confirmed saved');
+ pendingCatalogReview=null;
+ await showCatalogArchive();notify(saved.duplicate?'This source revision is already archived.':'Revision saved to dedicated archive. Live catalog and documents unchanged.');
+ }catch(e){alert('Archive not confirmed: '+e.message)}finally{archiveBusy=false}
 }
 
 let pendingCatalogReview=null;
