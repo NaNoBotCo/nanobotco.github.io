@@ -98,3 +98,20 @@ test('embedded browser scripts parse',()=>{
   if(match[1].trim())new Script(match[1],{filename:'index.html inline script'});
  }
 });
+
+
+test('customer history uses only actual issued invoice snapshots',()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const start=html.indexOf('function historicalInvoiceLines('),end=html.indexOf('function invoiceHistoryTable(',start);
+ assert.ok(start>=0&&end>start);
+ const history=new Script(html.slice(start,end)+';historicalInvoiceLines').runInNewContext();
+ const doc={id:'one',customerId:'c1',status:'issued',type:'invoice',number:'INV-2026-0001',issueDate:'2026-10-01',currency:'THB',items:[{sku:'SAMPLE',description:'Sample part',unit:'piece',qty:10,unitPrice:100,discount:10}]};
+ const later={...doc,id:'two',issueDate:'2026-12-01',number:'INV-2026-0002',currency:'USD',items:[{...doc.items[0],unitPrice:5}]};
+ const docs=[doc,later,{...doc,status:'void'},{...doc,status:'draft'},{...doc,type:'quote'},{...doc,customerId:'c2'}];
+ const snapshot=JSON.stringify(docs),rows=history(docs,'c1');
+ assert.equal(rows.length,2);assert.equal(rows[0].documentId,'two');
+ assert.equal(rows[0].currency,'USD');assert.equal(rows[1].currency,'THB');
+ assert.equal(rows[1].unitPrice,100);assert.equal(rows[1].amount,900);
+ assert.equal(JSON.stringify(docs),snapshot);assert.equal(history(docs,'').length,0);
+ assert.equal(history([{...doc,items:[{...doc.items[0],unitPrice:null}]}],'c1')[0].amount,null);
+});
