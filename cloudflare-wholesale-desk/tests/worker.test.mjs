@@ -1,3 +1,4 @@
+import {Script} from 'node:vm';
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
@@ -61,10 +62,39 @@ test('Access signatures, D1 conflicts, invoice locks, and static-asset protectio
   const paid=structuredClone(state);paid.documents[0].payments.push({id:'pay-1',amount:500});
   resp=await call('/api/workspace',{token:t,method:'PUT',body:{revision:2,state:paid}});assert.equal(resp.status,200,JSON.stringify(resp));
   assert.equal((await call('/api/audit',{token:t})).data.entries.length,3);
+
+  // Archive rows are independent of the operational workspace and require Access.
+  const ar='/api/supplier-revisions';
+  const item={sku:'DEMO-PART',name:'Sample part',spec:'Medium',unit:'piece',packCount:10,costUSDPack:3,costTHBPack:100};
+  const source={supplier:'Example supplier',label:'2026-12',rows:[item]};
+  assert.equal((await call(ar)).status,401);
+  assert.equal((await call(ar,{token:t,method:'POST',body:source,origin:'https://stranger.test'})).status,403);
+  assert.equal((await call(ar,{token:t,method:'POST',body:{...source,rows:[item,{...item,sku:'demo-part'}]}})).status,422);
+  assert.equal((await call(ar,{token:t,method:'POST',body:{...source,rows:[{...item,costTHBPack:-1}]}})).status,422);
+  const inserted=await call(ar,{token:t,method:'POST',body:source});
+  assert.equal(inserted.status,201,JSON.stringify(inserted));
+  const duplicate=await call(ar,{token:t,method:'POST',body:source});
+  assert.equal(duplicate.status,200);assert.equal(duplicate.data.duplicate,true);assert.equal(duplicate.data.id,inserted.data.id);
+  assert.equal((await call(ar,{token:t})).data.revisions.length,1);
+  assert.deepEqual((await call(ar+'/'+inserted.data.id,{token:t})).data.rows,[item]);
+  assert.equal((await call(ar+'/'+inserted.data.id,{token:t,method:'DELETE'})).status,405);
+  const changed=await call(ar,{token:t,method:'POST',body:{...source,label:'2027-01',rows:[{...item,costTHBPack:120}]}});
+  assert.equal(changed.status,201);assert.notEqual(changed.data.id,inserted.data.id);
+  assert.equal((await call(ar,{token:t})).data.revisions.length,2);
+  assert.equal((await call('/api/workspace',{token:t})).data.revision,3);
+  assert.deepEqual((await call('/api/workspace',{token:t})).data.state,paid);
+
   const protectedAsset=await worker.fetch(req('/',{token:t}),env,{});
   assert.equal(protectedAsset.status,200);
   assert.equal(protectedAsset.headers.get('cache-control'),'no-store');
   const misconfigured={...env,ACCESS_AUD:'CHANGE_ME'};
   assert.equal((await worker.fetch(req('/',{token:t}),misconfigured,{})).status,503,'misconfigured Access fails closed');
  }finally{globalThis.fetch=oldFetch;db.close()}
+});
+
+test('embedded browser scripts parse',()=>{
+ const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ for(const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)){
+  if(match[1].trim())new Script(match[1],{filename:'index.html inline script'});
+ }
 });
