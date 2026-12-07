@@ -85,6 +85,47 @@ function validate(next,prev){
  const receipts=next.documents.flatMap(d=>d.payments.map(p=>String(p.receiptNumber||"").trim()).filter(Boolean));
  if(new Set(receipts).size!==receipts.length)throw {status:422,message:"Duplicate receipt number"};
 }
+function normalizeArchive(input){
+ const fail=m=>{throw {status:422,message:m}};
+ const field=(v,max=500)=>{if(typeof v!=="string"||!v.trim()||v.trim().length>max)fail("Invalid archive text field");return v.trim()};
+ if(!input||!Array.isArray(input.rows)||!input.rows.length||input.rows.length>5000)fail("Invalid archive rows");
+ const supplier=field(input.supplier,200),label=field(input.label,200),seen=new Set();
+ const rows=input.rows.map(p=>{
+  if(!p||typeof p!=="object")fail("Invalid archive row");
+  const sku=field(p.sku),name=field(p.name),spec=field(p.spec),unit=field(p.unit),packCount=p.packCount;
+  if(seen.has(sku.toLowerCase()))fail("Duplicate archive SKU");seen.add(sku.toLowerCase());
+  if(!Number.isSafeInteger(packCount)||packCount<1||packCount>100000)fail("Invalid pack count");
+  for(const k of ["costUSDPack","costTHBPack"])if(typeof p[k]!=="number"||!Number.isFinite(p[k])||p[k]<0||p[k]>1e9)fail("Invalid archive cost");
+  return {sku,name,spec,unit,packCount,costUSDPack:p.costUSDPack,costTHBPack:p.costTHBPack};
+ }).sort((a,b)=>a.sku.toLowerCase().localeCompare(b.sku.toLowerCase(),"en"));
+ return {supplier,label,rows};
+}
+
+async function archiveRoute(request,env,email,url){
+ const base="/api/supplier-revisions",method=request.method;
+ const detail=url.pathname.startsWith(base+"/")?url.pathname.slice(base.length+1):"";
+ if(url.pathname!==base&&!/^[a-f0-9-]{36}$/.test(detail))return reject("Unknown archive endpoint",404);
+ if(method!=="GET"&&!(method==="POST"&&!detail))return reject("Method not allowed",405);
+ if(method==="POST"&&(request.headers.get("origin")!==url.origin||!(request.headers.get("content-type")||"").includes("application/json")))return reject("Same-origin JSON required",403);
+ // Additive schema: each revision gets its own immutable row; no workspace rewrite.
+ await env.DB.prepare("CREATE TABLE IF NOT EXISTS supplier_revision_archive (id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL UNIQUE, supplier TEXT NOT NULL, label TEXT NOT NULL, created_at TEXT NOT NULL, created_by TEXT NOT NULL, row_count INTEGER NOT NULL, rows_json TEXT NOT NULL)").run();
+ if(method==="GET"){
+  if(detail){const row=await env.DB.prepare("SELECT id,supplier,label,created_at AS createdAt,row_count AS rowCount,rows_json FROM supplier_revision_archive WHERE id=?").bind(detail).first();if(!row)return reject("Revision not found",404);const {rows_json,...meta}=row;return out({...meta,rows:JSON.parse(rows_json)});}
+  const rows=await env.DB.prepare("SELECT id,supplier,label,created_at AS createdAt,row_count AS rowCount FROM supplier_revision_archive ORDER BY created_at DESC,id DESC LIMIT 1001").all();
+  return out({revisions:rows.results.slice(0,1000),truncated:rows.results.length>1000});
+ }
+ if(Number(request.headers.get("content-length")||0)>900000)return reject("Revision too large",413);
+ const raw=await request.text();if(new TextEncoder().encode(raw).length>900000)return reject("Revision too large",413);
+ let input;try{input=JSON.parse(raw)}catch{return reject("Invalid JSON")}
+ const {supplier,label,rows}=normalizeArchive(input);
+ const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([supplier.toLowerCase(),label,rows])));
+ const fingerprint=Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,"0")).join("");
+ const id=crypto.randomUUID(),createdAt=new Date().toISOString();
+ await env.DB.prepare("INSERT INTO supplier_revision_archive (id,fingerprint,supplier,label,created_at,created_by,row_count,rows_json) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(fingerprint) DO NOTHING").bind(id,fingerprint,supplier,label,createdAt,email,rows.length,JSON.stringify(rows)).run();
+ const saved=await env.DB.prepare("SELECT id,created_at AS createdAt FROM supplier_revision_archive WHERE fingerprint=?").bind(fingerprint).first();
+ return out({saved:true,id:saved.id,duplicate:saved.id!==id,createdAt:saved.createdAt},saved.id===id?201:200);
+}
+
 const sec={"cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer","permissions-policy":"camera=(), microphone=(), geolocation=()","content-security-policy":"default-src 'self';script-src 'self' 'unsafe-inline';style-src 'self' 'unsafe-inline';img-src 'self' data:;connect-src 'self';form-action 'self';base-uri 'none';frame-ancestors 'none'"};
 export default {async fetch(request,env,ctx){
  const url=new URL(request.url);
@@ -93,6 +134,7 @@ export default {async fetch(request,env,ctx){
   if(request.method==="OPTIONS")return reject("Cross-origin requests are not supported",405);
   const email=await authorize(request,env); // fail closed, even for static assets
   if(url.pathname.startsWith("/api/")){
+   if(url.pathname==="/api/supplier-revisions"||url.pathname.startsWith("/api/supplier-revisions/"))return await archiveRoute(request,env,email,url);
    if(url.pathname==="/api/session"&&request.method==="GET"){const team=teamOf(env);return out({ok:true,email,name:(team.find(t=>t.email===email)||{name:email.split("@")[0]}).name,team,role:"admin",storage:"Cloudflare D1",sellerCode:SELLER.test(String(env.SELLER_CODE||""))?env.SELLER_CODE:""});}
    if(url.pathname==="/api/workspace"&&request.method==="GET"){
     const row=await env.DB.prepare("SELECT revision, state_json, updated_at, updated_by FROM workspace WHERE id=1").first();
