@@ -41,9 +41,7 @@ jobs:
           git config user.name  "NaNoBotCo"
           git config user.email "skunkhaus@gmail.com"
           git add index.html
-          git commit -m "HODIE ledger: ${{ steps.write.outputs.dates }}
-
-          Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
+          git commit -m "HODIE ledger: ${{ steps.write.outputs.dates }}"
           git push origin HEAD:main
 
       - name: Confirm it went live
